@@ -1,6 +1,19 @@
 [package]
 name = "nondeterministic"
+description = "Deliberately broken sim (HashMap iteration order) for the bisect / diff demo"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+
+[dependencies]
+simkit-core.workspace = true
+simkit-math.workspace = true
+simkit-rng.workspace = true
+simkit-hash.workspace = true
+simkit-replay.workspace = true
+serde.workspace = true
+postcard.workspace = true
+
+[lints]
+workspace = true

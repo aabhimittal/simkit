@@ -1,0 +1,69 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  SIMKIT: target/release/simkit
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (shared determinism lints)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Unit, property, KAT and golden tests
+        run: cargo test --workspace
+      - name: Build CLI
+        run: cargo build --release -p simkit-cli
+      - name: Golden replays
+        run: |
+          $SIMKIT golden check tests/golden
+          $SIMKIT golden check tests/golden_legacy
+      - name: Thread-count invariance (exact metrics + final hash vs baseline)
+        run: |
+          for n in 1 4 16; do
+            RAYON_NUM_THREADS=$n $SIMKIT bench run scenarios/boids_flock.toml --check
+          done
+      - name: Sync tests (rollback window 8)
+        run: |
+          $SIMKIT net synctest scenarios/boids_flock.toml --rollback 8
+          $SIMKIT net synctest scenarios/net_arena.toml --rollback 8
+      - name: Netcode session under a bad link stays in sync
+        run: $SIMKIT net local scenarios/net_arena.toml --players 3 --link "150ms,20ms,5%"
+      - name: Bisect finds the deliberate bug
+        run: |
+          $SIMKIT record scenarios/nondeterministic.toml -o /tmp/nd.simrep
+          if $SIMKIT bisect /tmp/nd.simrep; then echo "expected a divergence"; exit 1; fi
+      - name: Legacy replays upgrade
+        run: |
+          for f in tests/golden_legacy/*.simrep; do
+            $SIMKIT replay upgrade "$f" -o /tmp/up.simrep
+            $SIMKIT replay /tmp/up.simrep --verify
+          done
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: 60 s per target
+        run: |
+          mkdir -p fuzz/corpus/replay_parse fuzz/corpus/net_decode
+          cd fuzz
+          cargo fuzz run replay_parse corpus/replay_parse ../tests/golden -- -max_total_time=60
+          cargo fuzz run net_decode corpus/net_decode -- -max_total_time=60

@@ -1,0 +1,52 @@
+name: nightly
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [replay_parse, net_decode]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: Fuzz 1 h
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          cd fuzz && cargo fuzz run ${{ matrix.target }} corpus/${{ matrix.target }} ../tests/golden -- -max_total_time=3600
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts
+
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p simkit-cli
+      - name: Run every deterministic scenario
+        run: |
+          mkdir -p results
+          for s in scenarios/*.toml; do
+            n=$(basename "$s" .toml)
+            [ "$n" = nondeterministic ] && continue
+            target/release/simkit run "$s" -o "results/$n.json"
+          done
+          target/release/simkit report results > results/report.md
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scenario-sweep
+          path: results

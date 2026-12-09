@@ -1,0 +1,14 @@
+name    = "net_arena"
+sim     = "net_arena"
+seed    = 3
+ticks   = 1_800
+players = 2
+input   = { kind = "bot", name = "chaser" }
+
+[config]
+arena = 120
+
+[net]
+session = "rollback"
+players = 2
+link    = { latency_ms = 80.0, jitter_ms = 15.0, loss = 0.02, reorder = 0.01 }

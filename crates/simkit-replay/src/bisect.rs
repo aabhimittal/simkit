@@ -44,6 +44,8 @@ pub struct DivergenceReport {
     pub actual_hash: u64,
     /// Subsystems whose hashes differ at `window.1`.
     pub subsystems: Vec<SubsystemDiff>,
+    /// The two recordings were made with different configs (a likely cause).
+    pub config_differs: bool,
 }
 
 impl fmt::Display for DivergenceReport {
@@ -65,6 +67,9 @@ impl fmt::Display for DivergenceReport {
             )?,
         }
         write!(f, " — {what}")?;
+        if self.config_differs {
+            write!(f, " (the recordings' configs differ)")?;
+        }
         let named: Vec<&SubsystemDiff> = self
             .subsystems
             .iter()
@@ -143,6 +148,7 @@ where
             expected_hash: ha,
             actual_hash: hb,
             subsystems: diff_subsystems(&a.subsystem_hashes(), &b.subsystem_hashes()),
+            config_differs: false,
         })
     };
     if let Some(r) = check_ab(&a, &b, 0) {
@@ -167,6 +173,7 @@ where
                     expected_hash: cp.hash,
                     actual_hash: h,
                     subsystems: diff_subsystems(&cp.subsystems, &a.subsystem_hashes()),
+                    config_differs: false,
                 }));
             }
             last_good = a.tick.0;
@@ -182,6 +189,7 @@ where
                 expected_hash: f.final_hash,
                 actual_hash: h,
                 subsystems: vec![],
+                config_differs: false,
             }));
         }
     }
@@ -189,13 +197,26 @@ where
 }
 
 /// Compare two recordings checkpoint by checkpoint (no simulation needed).
-/// Inputs are compared first as raw frames: if they differ, outcomes are not
-/// comparable and the report says so.
+/// Only the common prefix is compared, so two netcode peers that stopped at
+/// different ticks are still comparable. Input frames inside that prefix are
+/// compared first: if they differ, outcomes are not comparable.
 pub fn compare_recordings(a: &RawReplay, b: &RawReplay) -> Option<DivergenceReport> {
-    if a.header.config_hash != b.header.config_hash
-        || a.header.seed != b.header.seed
-        || a.frames != b.frames
-    {
+    let end = |r: &RawReplay| {
+        r.footer
+            .map(|f| f.final_tick)
+            .or_else(|| r.checkpoints.last().map(|c| c.tick))
+            .unwrap_or(0)
+    };
+    let common = end(a).min(end(b));
+    let full = |r: &'_ RawReplay| -> Vec<(u64, Vec<u8>)> {
+        r.frames
+            .iter()
+            .filter(|f| f.0 + crate::format::FRAME_TICKS <= common)
+            .cloned()
+            .collect()
+    };
+    let config_differs = a.header.config_hash != b.header.config_hash;
+    if a.header.seed != b.header.seed || full(a) != full(b) {
         return Some(DivergenceReport {
             kind: DivergenceKind::InputsDiffer,
             exact_tick: None,
@@ -203,22 +224,25 @@ pub fn compare_recordings(a: &RawReplay, b: &RawReplay) -> Option<DivergenceRepo
             expected_hash: a.header.config_hash,
             actual_hash: b.header.config_hash,
             subsystems: vec![],
+            config_differs,
         });
     }
     let by_tick = |cps: &[Checkpoint], t: u64| cps.iter().find(|c| c.tick == t).cloned();
     let mut last_good = 0;
-    for ca in &a.checkpoints {
+    for ca in a.checkpoints.iter().filter(|c| c.tick <= common) {
         let Some(cb) = by_tick(&b.checkpoints, ca.tick) else {
             continue;
         };
         if ca.hash != cb.hash {
             return Some(DivergenceReport {
                 kind: DivergenceKind::RecordingsDisagree,
-                exact_tick: None,
+                // Consecutive checkpoints pin the exact tick.
+                exact_tick: (ca.tick == last_good + 1).then_some(ca.tick),
                 window: (last_good, ca.tick),
                 expected_hash: ca.hash,
                 actual_hash: cb.hash,
                 subsystems: diff_subsystems(&ca.subsystems, &cb.subsystems),
+                config_differs,
             });
         }
         last_good = ca.tick;

@@ -1,6 +1,27 @@
 [package]
 name = "simkit-cli"
+description = "The `simkit` command-line tool; also a library so consumers can register their own sims"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+
+[[bin]]
+name = "simkit"
+path = "src/main.rs"
+
+[dependencies]
+simkit-bench.workspace = true
+simkit-replay.workspace = true
+simkit-net.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+boids.workspace = true
+nondeterministic.workspace = true
+net_arena.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+simkit-bench.workspace = true

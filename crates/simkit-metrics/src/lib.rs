@@ -222,23 +222,20 @@ impl Metrics {
 
     fn with_local(&self, f: impl FnOnce(&mut Local)) {
         LOCALS.with(|cell| {
+            // Fast path: no Arc clone, just the thread's own uncontended lock.
+            if let Some((_, l)) = cell.borrow().iter().find(|(uid, _)| *uid == self.inner.uid) {
+                return f(&mut lock(l));
+            }
             let mut v = cell.borrow_mut();
-            let local = match v.iter().find(|(uid, _)| *uid == self.inner.uid) {
-                Some((_, l)) => l.clone(),
-                None => {
-                    // Drop recorders whose Metrics is gone (only we hold them).
-                    v.retain(|(_, l)| Arc::strong_count(l) > 1);
-                    let l = Arc::new(Mutex::new(Local {
-                        thread: self.inner.next_thread.fetch_add(1, Ordering::Relaxed),
-                        spans: Vec::with_capacity(256),
-                    }));
-                    lock(&self.inner.locals).push(l.clone());
-                    v.push((self.inner.uid, l.clone()));
-                    l
-                }
-            };
-            drop(v);
-            f(&mut lock(&local));
+            // Drop recorders whose Metrics is gone (only we hold them).
+            v.retain(|(_, l)| Arc::strong_count(l) > 1);
+            let l = Arc::new(Mutex::new(Local {
+                thread: self.inner.next_thread.fetch_add(1, Ordering::Relaxed),
+                spans: Vec::with_capacity(256),
+            }));
+            lock(&self.inner.locals).push(l.clone());
+            f(&mut lock(&l));
+            v.push((self.inner.uid, l));
         });
     }
 

@@ -1,0 +1,43 @@
+# Tier T1: goldens recorded on x86_64 Linux must verify bit-exactly everywhere.
+name: matrix
+on:
+  pull_request:
+    paths:
+      - "crates/simkit-math/**"
+      - "crates/simkit-rng/**"
+      - "crates/simkit-hash/**"
+      - "crates/simkit-core/**"
+      - "crates/simkit-replay/**"
+      - "crates/simkit-net/**"
+      - "examples/**"
+      - "tests/golden/**"
+      - "tests/golden_legacy/**"
+      - "Cargo.lock"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  golden:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: KATs and math reference values
+        run: cargo test -p simkit-math -p simkit-rng -p simkit-hash
+      - name: Build CLI
+        run: cargo build --release -p simkit-cli
+      - name: Verify goldens
+        shell: bash
+        run: |
+          target/release/simkit golden check tests/golden
+          target/release/simkit golden check tests/golden_legacy
+      - name: Exact metrics match the x86_64 baseline
+        shell: bash
+        run: target/release/simkit bench run scenarios/boids_flock.toml --check

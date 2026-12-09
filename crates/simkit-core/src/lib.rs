@@ -154,10 +154,11 @@ pub struct StepCtx<'a, E> {
     pub draw: &'a mut DebugDraw,
 }
 
-pub trait Simulation: Sized {
-    type Config: Serialize + DeserializeOwned + Clone;
-    type Input: Serialize + DeserializeOwned + Clone + PartialEq + Default;
-    type Event: Serialize + DeserializeOwned + Clone;
+/// `Send` bounds let bisect, the viewer and netcode move a sim onto another thread.
+pub trait Simulation: Sized + Send {
+    type Config: Serialize + DeserializeOwned + Clone + Send + Sync;
+    type Input: Serialize + DeserializeOwned + Clone + PartialEq + Default + Send + Sync;
+    type Event: Serialize + DeserializeOwned + Clone + Send;
 
     /// Tick length. Part of the contract so replays and netcode agree on it.
     const DT: Rational = Rational::HZ_60;

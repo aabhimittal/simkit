@@ -1,0 +1,27 @@
+[package]
+name = "simkit-core"
+description = "Deterministic time, drivers, event queue and the Simulation contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Record debug-draw commands; without it the DebugDraw API compiles to no-ops.
+viz = []
+
+[dependencies]
+simkit-math.workspace = true
+simkit-rng.workspace = true
+simkit-hash.workspace = true
+simkit-metrics.workspace = true
+serde.workspace = true
+postcard.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

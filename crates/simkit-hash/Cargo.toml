@@ -1,0 +1,20 @@
+[package]
+name = "simkit-hash"
+description = "Stable, platform-independent state hashing for deterministic simulations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["derive"]
+derive = ["dep:simkit-derive"]
+
+[dependencies]
+xxhash-rust.workspace = true
+simkit-math.workspace = true
+simkit-rng.workspace = true
+simkit-derive = { workspace = true, optional = true }
+
+[lints]
+workspace = true

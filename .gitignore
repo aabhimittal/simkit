@@ -5,3 +5,4 @@
 /fuzz/artifacts
 /results
 *.profraw
+/demo/site/*.wasm

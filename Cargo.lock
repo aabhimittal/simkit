@@ -1082,6 +1082,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "simkit-demo"
+version = "0.1.0"
+dependencies = [
+ "boids",
+ "net_arena",
+ "serde_json",
+ "simkit-core",
+ "simkit-net",
+]
+
+[[package]]
 name = "simkit-derive"
 version = "0.1.0"
 dependencies = [

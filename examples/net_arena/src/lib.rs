@@ -71,6 +71,12 @@ fn fx(v: f64) -> Fx {
 }
 
 impl Arena {
+    /// Demo hook: schedule (or cancel) the desync bug on this peer mid-session.
+    /// Config is not snapshotted, so rollbacks keep it.
+    pub fn set_desync_at(&mut self, tick: Option<u64>) {
+        self.cfg.desync_at = tick;
+    }
+
     fn spawn_point(&self, seed: Seed, p: usize, tick: u64) -> [Fx; 2] {
         let mut s = Stream::new(seed, SPAWN, p as u64, tick);
         let a = self.cfg.arena as i64;

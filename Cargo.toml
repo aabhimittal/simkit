@@ -15,6 +15,7 @@ members = [
     "examples/boids",
     "examples/nondeterministic",
     "examples/net_arena",
+    "demo",
 ]
 
 [workspace.package]

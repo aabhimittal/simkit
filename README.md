@@ -7,6 +7,12 @@ seeded dice (counter-based RNG), a lab notebook (replay log), scales (HDR metric
 and a way for two labs to run the same experiment in sync (netcode). It is the foundation for the
 downstream portfolio repos (chunkwise, crowdtier, splatlod, launchstorm).
 
+**Live demo** (the engine compiled to wasm, in your browser): flip one bit in a twin boids run and
+watch the state hash catch it on that tick, then play two-peer rollback netcode over a laggy link.
+[GitHub Pages](https://aabhimittal.github.io/simkit/) ·
+[Hugging Face Space](https://huggingface.co/spaces/abhimittal/simkit) ·
+build locally with `./demo/build.sh` and serve `demo/site/`.
+
 ## 30-second demo
 
 ```console

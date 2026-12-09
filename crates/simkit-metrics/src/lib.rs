@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 /// Statically registered metric name. The id is computed at compile time, so the
@@ -135,7 +135,9 @@ struct Inner {
     capture_trace: AtomicBool,
     tick: AtomicU64,
     next_thread: AtomicU32,
-    epoch: Instant,
+    /// Set on the first timed read: determinism mode never touches the clock
+    /// (and wasm32-unknown-unknown has none: `Instant::now` panics there).
+    epoch: OnceLock<Instant>,
     locals: Mutex<Vec<Arc<Mutex<Local>>>>,
     merged: Mutex<Merged>,
     series: Mutex<BTreeMap<&'static str, Column>>,
@@ -167,7 +169,6 @@ impl Default for Metrics {
 
 impl Metrics {
     /// `timing = false` is determinism mode: spans are no-ops.
-    #[allow(clippy::disallowed_methods)] // the one sanctioned wall-clock read
     pub fn new(timing: bool) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -176,7 +177,7 @@ impl Metrics {
                 capture_trace: AtomicBool::new(false),
                 tick: AtomicU64::new(0),
                 next_thread: AtomicU32::new(0),
-                epoch: Instant::now(),
+                epoch: OnceLock::new(),
                 locals: Mutex::new(Vec::new()),
                 merged: Mutex::new(Merged {
                     hist: BTreeMap::new(),
@@ -204,9 +205,13 @@ impl Metrics {
         self.inner.tick.load(Ordering::Relaxed)
     }
 
-    #[allow(clippy::disallowed_methods)]
+    #[allow(clippy::disallowed_methods)] // the one sanctioned wall-clock read
     fn now_ns(&self) -> u64 {
-        self.inner.epoch.elapsed().as_nanos() as u64
+        self.inner
+            .epoch
+            .get_or_init(Instant::now)
+            .elapsed()
+            .as_nanos() as u64
     }
 
     /// RAII span; records its wall duration on drop when timing is enabled.

@@ -213,6 +213,15 @@ impl Simulation for Boids {
     type Input = Input;
     type Event = Event;
 
+    fn validate_config(cfg: &Config) -> Result<(), String> {
+        let ok = cfg.agents <= 1_000_000
+            && cfg.world.is_finite()
+            && cfg.radius > 0.0
+            && cfg.world / cfg.radius <= 4096.0; // grid is cells², keep it ≤ 16M
+        ok.then_some(())
+            .ok_or_else(|| format!("boids config out of range: {cfg:?}"))
+    }
+
     fn new(cfg: &Config, seed: Seed) -> Self {
         simkit_math::assert_no_ftz();
         let boids = (0..cfg.agents)
@@ -336,6 +345,31 @@ pub fn wander_bot(tick: u64, _player: u8, seed: Seed) -> Input {
 mod tests {
     use super::*;
     use simkit_core::{Runner, par::with_threads};
+
+    #[test]
+    fn hostile_configs_are_rejected() {
+        assert!(Boids::validate_config(&Config::default()).is_ok());
+        for bad in [
+            Config {
+                radius: 0.0,
+                ..Config::default()
+            },
+            Config {
+                radius: f32::NAN,
+                ..Config::default()
+            },
+            Config {
+                world: f32::INFINITY,
+                ..Config::default()
+            },
+            Config {
+                agents: u32::MAX,
+                ..Config::default()
+            },
+        ] {
+            assert!(Boids::validate_config(&bad).is_err(), "{bad:?}");
+        }
+    }
 
     fn small() -> Config {
         Config {

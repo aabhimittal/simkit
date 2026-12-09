@@ -163,6 +163,11 @@ pub trait Simulation: Sized + Send {
     /// Tick length. Part of the contract so replays and netcode agree on it.
     const DT: Rational = Rational::HZ_60;
 
+    /// Checked before `new` on configs from untrusted bytes (replay headers);
+    /// reject anything `new` would choke on (absurd sizes, zero divisors).
+    fn validate_config(_cfg: &Self::Config) -> Result<(), String> {
+        Ok(())
+    }
     fn new(cfg: &Self::Config, seed: Seed) -> Self;
     fn step(&mut self, ctx: &mut StepCtx<Self::Event>, inputs: &PlayerInputs<Self::Input>);
     fn handle_event(&mut self, ctx: &mut StepCtx<Self::Event>, ev: Self::Event);

@@ -220,9 +220,15 @@ impl RawReplay {
         &self,
     ) -> Result<Vec<(u64, u8, I)>, ReplayError> {
         let mut out = Vec::new();
+        let mut budget = MAX_DECOMPRESSED;
         for (first, bytes) in &self.frames {
-            let recs: Vec<InputRec<I>> = postcard::from_bytes(&decompress(bytes)?)
-                .map_err(|e| bad(format!("input frame: {e}")))?;
+            // The per-chunk cap alone lets many small frames each inflate to the cap.
+            let raw = decompress(bytes)?;
+            budget = budget
+                .checked_sub(raw.len())
+                .ok_or_else(|| bad("input frames too large in total"))?;
+            let recs: Vec<InputRec<I>> =
+                postcard::from_bytes(&raw).map_err(|e| bad(format!("input frame: {e}")))?;
             let mut t = *first;
             for r in recs {
                 t = t

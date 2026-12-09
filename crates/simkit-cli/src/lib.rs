@@ -377,6 +377,10 @@ fn replay(reg: &Registry, a: ReplayArgs) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn is_full_sha(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// §9.8: reproduce the original outcome by building the recorded commit.
 fn time_machine(file: &Path) -> Result<ExitCode> {
     let raw = simkit_replay::RawReplay::parse(&read(file)?)?;
@@ -385,6 +389,18 @@ fn time_machine(file: &Path) -> Result<ExitCode> {
         .git_commit
         .clone()
         .ok_or("replay has no recorded git commit")?;
+    // The header is untrusted input: a non-SHA could escape `base` or be read as a git flag.
+    if !is_full_sha(&commit) {
+        return Err(format!("recorded git commit {commit:?} is not a full hex SHA").into());
+    }
+    // Only build commits that already exist locally.
+    git(&[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        &format!("{commit}^{{commit}}"),
+    ])
+    .ok_or_else(|| format!("commit {commit} is not in this repository (try git fetch)"))?;
     if raw.header.git_dirty {
         return Err(
             "replay was recorded from a dirty worktree; the exact source cannot be reconstructed"
@@ -557,4 +573,25 @@ fn golden(reg: &Registry, g: GoldenCmd) -> Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn time_machine_rejects_non_sha_commits() {
+        use super::is_full_sha as ok;
+        assert!(ok(&"a1".repeat(20)));
+        assert!(ok(&"0f".repeat(32)));
+        for bad in [
+            "../../etc",
+            "--upload-pack=x",
+            "HEAD",
+            "main",
+            &"A1".repeat(20),
+            &"a1".repeat(19),
+            "",
+        ] {
+            assert!(!ok(bad), "{bad:?}");
+        }
+    }
 }

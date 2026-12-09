@@ -436,6 +436,7 @@ where
         }
         let config = postcard::from_bytes(&h.config)
             .map_err(|e| ReplayError::Format(format!("config: {e}")))?;
+        S::validate_config(&config).map_err(|e| ReplayError::Format(format!("config: {e}")))?;
         Ok(Self { replay, config })
     }
 

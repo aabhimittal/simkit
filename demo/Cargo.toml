@@ -1,0 +1,20 @@
+[package]
+name = "simkit-demo"
+description = "Browser demo: boids twin-run divergence and rollback netcode, compiled to wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+simkit-core.workspace = true
+simkit-net.workspace = true
+boids.workspace = true
+net_arena.workspace = true
+serde_json.workspace = true
+
+# No `[lints] workspace = true`: the C-ABI exports need `#[unsafe(no_mangle)]`,
+# which the workspace's `unsafe_code = "forbid"` would reject.

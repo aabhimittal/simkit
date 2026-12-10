@@ -1,0 +1,5 @@
+# Deliberately broken (HashMap iteration). `simkit bisect` finds tick 1201, "market".
+name  = "nondeterministic"
+sim   = "nondeterministic"
+seed  = 1
+ticks = 1_500

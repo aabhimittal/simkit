@@ -1,0 +1,39 @@
+name: pages
+
+# Builds the wasm browser demo (demo/) and publishes demo/site to GitHub Pages.
+# One-time repo setting: Settings → Pages → Source: "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths: ["demo/**", "crates/**", "examples/**", "Cargo.toml", "Cargo.lock", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build wasm demo
+        run: ./demo/build.sh
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

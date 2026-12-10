@@ -1,0 +1,15 @@
+# Golden + exact-metric gate target. Small enough for CI in seconds.
+name  = "boids_flock"
+sim   = "boids"
+seed  = 42
+ticks = 1_200            # 20 s @ 60 Hz
+mode  = "determinism"
+input = { kind = "bot", name = "wander" }
+snapshot_every = 300
+
+[config]
+agents = 1_000
+world  = 500.0
+
+[metrics.exact]
+track = ["avg_speed", "neighbor_checks"]

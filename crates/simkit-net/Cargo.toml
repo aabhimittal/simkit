@@ -1,0 +1,21 @@
+[package]
+name = "simkit-net"
+description = "Sync test, lockstep and rollback netcode with a deterministic link simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+simkit-core.workspace = true
+simkit-rng.workspace = true
+simkit-replay.workspace = true
+serde.workspace = true
+postcard.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

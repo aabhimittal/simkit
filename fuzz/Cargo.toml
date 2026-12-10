@@ -1,0 +1,29 @@
+[package]
+name = "simkit-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+simkit-replay = { path = "../crates/simkit-replay" }
+simkit-net = { path = "../crates/simkit-net" }
+boids = { path = "../examples/boids" }
+net_arena = { path = "../examples/net_arena" }
+
+[[bin]]
+name = "replay_parse"
+path = "fuzz_targets/replay_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "net_decode"
+path = "fuzz_targets/net_decode.rs"
+test = false
+doc = false
+
+[workspace]

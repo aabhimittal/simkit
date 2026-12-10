@@ -1,0 +1,53 @@
+# Wall-clock layer of the three-layer gate (spec §11.2): base and head built on
+# the same runner, run interleaved ABAB, bootstrap CI on per-run p99.
+name: bench
+on:
+  pull_request:
+    types: [labeled, synchronize, opened]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  ab:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build head
+        run: cargo build --release -p simkit-cli && cp target/release/simkit /tmp/simkit-head
+      - name: Build base
+        run: |
+          BASE=${{ github.event.pull_request.base.sha || 'HEAD~1' }}
+          git worktree add /tmp/base "$BASE"
+          (cd /tmp/base && CARGO_TARGET_DIR=/tmp/base-target cargo build --release -p simkit-cli)
+          cp /tmp/base-target/release/simkit /tmp/simkit-base
+      - name: Exact-metric gate (head)
+        run: /tmp/simkit-head bench run scenarios/boids_flock.toml --check
+      - name: Interleaved ABAB runs
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            /tmp/simkit-base bench run scenarios/boids_5k_measure.toml -o base.json --append > /dev/null
+            /tmp/simkit-head bench run scenarios/boids_5k_measure.toml -o head.json --append > /dev/null
+          done
+      - name: Compare
+        id: cmp
+        run: /tmp/simkit-head bench compare base.json head.json --markdown bench.md
+        continue-on-error: true
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file bench.md
+      - name: Fail on regression
+        if: steps.cmp.outcome == 'failure'
+        run: exit 1

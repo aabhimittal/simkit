@@ -1,0 +1,22 @@
+[package]
+name = "net_arena"
+description = "simkit reference sim: 2-4 player arena with fixed-point state for rollback netcode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+simkit-core.workspace = true
+simkit-math.workspace = true
+simkit-rng.workspace = true
+simkit-hash.workspace = true
+simkit-replay.workspace = true
+serde.workspace = true
+postcard.workspace = true
+
+[dev-dependencies]
+simkit-net.workspace = true
+
+[lints]
+workspace = true

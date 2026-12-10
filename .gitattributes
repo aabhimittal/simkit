@@ -1,0 +1,3 @@
+# Replays and baselines are byte-exact fixtures: never convert line endings.
+*.simrep binary
+bench/baselines/*.json -text

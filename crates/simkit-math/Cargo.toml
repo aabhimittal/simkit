@@ -1,0 +1,15 @@
+[package]
+name = "simkit-math"
+description = "Portable deterministic math: libm-backed transcendentals, NaN-stable min/max, vectors, fixed-point"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libm.workspace = true
+fixed.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

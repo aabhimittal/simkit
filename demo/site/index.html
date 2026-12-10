@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>simkit live lab</title>
+<meta name="claude:search" content="An interactive lab for a deterministic simulation toolkit, running a Rust engine compiled to WebAssembly. Two copies of a bird-flock simulation run side by side; flip one bit in one and a per-tick state hash catches it long before the flocks visibly drift apart. A second panel plays a two-peer rollback netcode arena over a simulated laggy, lossy link, with rollback and checksum stats and a desync button.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE  technical explainer: calm, precise, a lab instrument
+   IDEA   a two-channel bench scope: twin runs on one screen, a hash tape recorder underneath
+   PICTURE the live flock (run A lilac, run B rose where it differs) and two netcode peer screens
+   COLOUR plum-black ground in both themes, white ink, lilac #b9a6d6 for A / you, rose #ff8fa3 for B / divergence
+   TYPE   Inter Tight 300 large + Inter; hashes in the system mono
+   LAYOUT title across the top; scope left with readouts right; phone stacks title, scope, readouts */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--edge:#3a2944;--ink:#f6f1f8;--dim:#b7a8c0;--a:#b9a6d6;--b:#ff8fa3;--ok:#9be3c0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0 0 12px}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+p{margin:0 0 12px;max-width:68ch;color:var(--dim)}
+.lede{font-size:17px;color:var(--ink)}
+.top{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.badge{align-self:start;border:1px solid var(--edge);background:var(--panel);border-radius:10px;padding:12px 14px;font-size:14px;color:var(--dim)}
+.badge b{color:var(--ok);font-weight:600}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
+.lab{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.scope{position:relative;width:min(100%,72vh);aspect-ratio:1;margin:0 auto;background:#120a16;border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.scope canvas,.peer canvas{position:absolute;inset:0;width:100%;height:100%}
+.read{display:grid;gap:14px;align-content:start}
+.fig2{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px}
+.fig2 div{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:12px 14px}
+.fig2 small{display:block;color:var(--dim);font-size:13px}
+.fig2 strong{font:600 clamp(26px,3.2vw,34px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.caught strong{color:var(--b)}
+.hash{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;color:var(--dim)}
+.hash .mono{color:var(--ink)}
+.hash .bad{color:var(--b)}
+.meter{height:10px;background:#120a16;border:1px solid var(--edge);border-radius:6px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--b))}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}
+button:focus-visible,select:focus-visible,input:focus-visible,.peer:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+button.hot{background:var(--b);border-color:var(--b);color:#2a0d16}
+button:disabled{opacity:.5;cursor:default}
+.tape{height:46px;position:relative;margin-top:16px}
+.tape canvas{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:13px;color:var(--dim)}
+.arena{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.peer{position:relative;aspect-ratio:1;background:#120a16;border:1px solid var(--edge);border-radius:12px;overflow:hidden;touch-action:none}
+.peer span{position:absolute;left:12px;top:8px;font-size:14px;color:var(--dim);z-index:1}
+.spark{height:34px;position:relative;margin-top:6px}
+.spark canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px 20px;margin:18px 0}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+label output{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--b);min-height:32px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--edge);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--dim);font-weight:400}
+thead th{color:var(--ink);font-weight:600}
+td.bad{color:var(--b);font-weight:600}
+pre{background:#120a16;border:1px solid var(--edge);border-radius:10px;padding:14px;overflow-x:auto;margin:0}
+.cmds{display:grid;gap:12px}
+a{color:var(--b)}
+.err{display:none;border:1px solid var(--b);border-radius:10px;padding:14px;margin-top:16px}
+@media(min-width:900px){.top{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.lab{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.arena{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){th,td{padding:6px 4px}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap top">
+  <div>
+    <h1>One flipped bit, caught on the tick it happens</h1>
+    <p class="lede">Two copies of the same flock run from one seed and are hashed every tick. Flip a single bit in run&nbsp;B: the hash flags it immediately, hundreds of ticks before the flocks drift apart visibly. This is the simkit Rust engine, compiled to WebAssembly and running in your browser.</p>
+  </div>
+  <div class="badge" id="badge">Loading the simulation (about 330&nbsp;KB)…</div>
+</div></header>
+
+<main>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="lab">
+    <div>
+      <div class="scope"><canvas id="flock" aria-label="Flock of boids; run A drawn in lilac, run B in rose where it differs from A"></canvas></div>
+    </div>
+    <div class="read">
+      <div class="row">
+        <button id="play">Pause</button>
+        <button id="flip" class="hot">Flip one bit in run B</button>
+        <button id="reset">Reset</button>
+        <select id="speed" aria-label="Speed"><option value="1">1× speed</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
+        <select id="agents" aria-label="Boids"><option>300</option><option selected>600</option><option>1200</option></select>
+      </div>
+      <div class="fig2">
+        <div><small>Tick</small><strong id="tick">0</strong></div>
+        <div class="caught"><small>Hash caught it at</small><strong id="caught">–</strong></div>
+        <div><small>Eye can see it at</small><strong id="seen">–</strong></div>
+      </div>
+      <p id="story">Both runs are bit-for-bit identical. Press <b>Flip one bit</b>: it toggles the lowest bit of one boid's x position in run B, a change of about 0.00003 units.</p>
+      <div class="hash">
+        <span>Hash A</span><span class="mono" id="ha">–</span>
+        <span>Hash B</span><span class="mono" id="hb">–</span>
+        <span>Subsystem</span><span class="mono" id="sub">–</span>
+      </div>
+      <div>
+        <div class="row" style="justify-content:space-between"><span class="note">Largest gap between twin boids (log scale, 10⁻⁶ to 100 units)</span><span class="mono" id="drift">0</span></div>
+        <div class="meter"><i id="meter"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="tape"><canvas id="tape" aria-label="Hash tape: one cell per tick, rose where the hashes differ"></canvas></div>
+  <p class="note">Hash tape, newest tick on the right: lilac means hash A equals hash B, rose means they differ. The white tick marks the flip, the dashed one the first visible drift (one world unit).</p>
+  <div class="err" id="err"></div>
+</div></section>
+
+<section class="band" style="background:#150c19"><div class="wrap">
+  <h2>Rollback netcode over a bad link</h2>
+  <p>Two peers run the same arena over a simulated link with latency, jitter and packet loss. Each screen shows that peer's own copy of the game. When a late input arrives, the peer rolls back and re-simulates, and every 30 ticks they swap state hashes. Click the left arena, then move with WASD or the arrow keys and fire with Space. On a touchscreen, hold a point to steer towards it and fire.</p>
+  <div class="arena">
+    <div><div class="peer" id="p0" tabindex="0" aria-label="Peer 1 arena, you control the rose ship"><span>Peer 1: you (rose)</span><canvas id="c0"></canvas></div><div class="spark"><canvas id="s0"></canvas></div></div>
+    <div><div class="peer" id="p1" aria-label="Peer 2 arena, a bot controls the lilac ship"><span>Peer 2: bot (lilac)</span><canvas id="c1"></canvas></div><div class="spark"><canvas id="s1"></canvas></div></div>
+  </div>
+  <p class="note">Bars under each arena: ticks re-simulated per frame (rollback depth); the highest bar fills the strip.</p>
+  <div class="ctl">
+    <label for="lat">Latency <output id="latv">80 ms</output><input id="lat" type="range" min="0" max="250" step="5" value="80"></label>
+    <label for="jit">Jitter <output id="jitv">15 ms</output><input id="jit" type="range" min="0" max="60" step="1" value="15"></label>
+    <label for="loss">Packet loss <output id="lossv">2 %</output><input id="loss" type="range" min="0" max="20" step="1" value="2"></label>
+    <label for="dly">Input delay <output id="dlyv">2 frames</output><input id="dly" type="range" min="0" max="4" step="1" value="2"></label>
+  </div>
+  <div class="row"><button id="restart">Restart with these settings</button><button id="desync" class="hot">Inject a desync on peer 2</button></div>
+  <div class="scroll" style="margin-top:18px"><table>
+    <thead><tr><th></th><th>Peer 1</th><th>Peer 2</th></tr></thead>
+    <tbody id="stats"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Run the same checks from the CLI</h2>
+  <p>Everything above is the library you get from the repository. The native CLI finds the exact tick and subsystem of a divergence in recorded runs, and runs netcode sessions over real UDP.</p>
+  <div class="cmds">
+    <div class="row" style="justify-content:space-between"><span class="note">From a clone of the repository</span><button id="copy">Copy commands</button></div>
+<pre id="cmd"><code>cargo install --path crates/simkit-cli
+simkit record scenarios/nondeterministic.toml -o nd.simrep
+simkit bisect nd.simrep
+simkit net local scenarios/net_arena.toml --players 3 --link 150ms,20ms,5%
+simkit net local scenarios/net_arena.toml --desync 500 --out desync/
+simkit bisect desync/peer0.simrep --against desync/peer1.simrep</code></pre>
+  </div>
+  <p style="margin-top:16px">Source: <a href="https://github.com/aabhimittal/simkit">github.com/aabhimittal/simkit</a> · Mirrors: <a href="https://aabhimittal.github.io/simkit/">GitHub Pages</a>, <a href="https://huggingface.co/spaces/abhimittal/simkit">Hugging Face Space</a></p>
+</div></section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const NATIVE_HASH_600 = "a5e03ec9b239e39f"; // pinned by demo/src/lib.rs native test
+const td = new TextDecoder();
+let w = null;
+const txt = p => JSON.parse(td.decode(new Uint8Array(w.memory.buffer, p, w.text_len())));
+const f32 = p => new Float32Array(w.memory.buffer, p, w.floats_len());
+const fit = c => { const d = devicePixelRatio || 1, W = Math.round(c.clientWidth * d), H = Math.round(c.clientHeight * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return [W, H, d]; };
+const A = "#b9a6d6", B = "#ff8fa3";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- twin runs ----------
+let playing = !reduce, st = {}, world = 500;
+const fmtTick = t => t == null ? "–" : String(t);
+function twinReset() { w.twin_reset(42, +$("agents").value); st = txt(w.twin_status()); drawTwin(); }
+function drawTwin() {
+  const c = $("flock"), [W, H, d] = fit(c), g = c.getContext("2d"), k = W / world, p = f32(w.twin_positions());
+  g.fillStyle = "#120a16"; g.fillRect(0, 0, W, H);
+  const r = 2.2 * d;
+  g.fillStyle = A;
+  for (let i = 0; i < p.length; i += 4) g.fillRect(p[i] * k - r / 2, p[i + 1] * k - r / 2, r, r);
+  g.strokeStyle = "rgba(255,143,163,.55)"; g.lineWidth = d; g.fillStyle = B;
+  for (let i = 0; i < p.length; i += 4) {
+    const ax = p[i] * k, ay = p[i + 1] * k, bx = p[i + 2] * k, by = p[i + 3] * k;
+    const gap = Math.abs(ax - bx) + Math.abs(ay - by);
+    if (gap > 0.6 * d) {
+      // Connectors only while the gap is local; past that (or across a wrap) they're noise.
+      if (gap < 40 * d) { g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+      g.fillRect(bx - r / 2, by - r / 2, r, r);
+    }
+  }
+  drawTape();
+  $("tick").textContent = st.tick;
+  $("caught").textContent = fmtTick(st.divergedAt);
+  $("seen").textContent = fmtTick(st.visibleAt);
+  $("ha").textContent = st.hashA; $("hb").textContent = st.hashB;
+  $("hb").className = "mono" + (st.hashA !== st.hashB ? " bad" : "");
+  $("sub").textContent = st.subsystem ?? "–";
+  $("drift").textContent = st.drift === 0 ? "0" : st.drift < 0.01 ? st.drift.toExponential(1) : st.drift.toFixed(2);
+  $("meter").style.width = (st.drift > 0 ? Math.min(100, Math.max(2, (Math.log10(st.drift) + 6) / 8 * 100)) : 0) + "%";
+  $("flip").disabled = st.flippedAt != null;
+  let s;
+  if (st.flippedAt == null) s = "Both runs are bit-for-bit identical. Press <b>Flip one bit</b>: it toggles the lowest bit of one boid's x position in run B, a change of about 0.00003 units.";
+  else if (st.visibleAt == null) s = `Caught at tick ${st.divergedAt}, the same tick as the flip, in subsystem <code>${st.subsystem}</code>. Nothing is visible yet: the gap is ${$("drift").textContent} units, far below a pixel. Keep watching it grow.`;
+  else { const gap = st.visibleAt - st.divergedAt; s = `The hash caught it ${gap} ticks (${(gap / 60).toFixed(1)} s at 60 Hz) before the gap reached one world unit. Chaos then amplifies it until the flocks no longer match at all. A replay, a lockstep peer or a regression test with this bug would have failed silently for that whole window without a hash.`; }
+  $("story").innerHTML = s;
+}
+function drawTape() {
+  const c = $("tape"), [W, H, d] = fit(c), g = c.getContext("2d"), cell = 3 * d, n = Math.floor(W / cell), t1 = st.tick, t0 = Math.max(0, t1 - n);
+  g.clearRect(0, 0, W, H);
+  for (let t = t0; t < t1; t++) { const bad = st.divergedAt != null && t >= st.divergedAt; g.fillStyle = bad ? B : "rgba(185,166,214,.45)"; g.fillRect((t - t0) * cell, 10 * d, cell - d, H - 20 * d); }
+  const mark = (t, dash) => { if (t == null || t < t0) return; const x = (t - t0) * cell; g.strokeStyle = "#fff"; g.lineWidth = 2 * d; g.setLineDash(dash ? [4 * d, 3 * d] : []); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.setLineDash([]); };
+  mark(st.flippedAt, false); mark(st.visibleAt, true);
+}
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
+$("flip").onclick = () => { w.twin_flip(); st = txt(w.twin_status()); drawTwin(); };
+$("reset").onclick = twinReset;
+$("agents").onchange = twinReset;
+
+// ---------- netcode ----------
+const keys = new Set(), ptr = { on: false, x: 0, y: 0 };
+let arena = 200, nst = null, ships = [[], []], spark = [[], []];
+const KEYS = { ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "f" };
+const p0 = $("p0");
+p0.addEventListener("keydown", e => { const k = KEYS[e.code]; if (k) { keys.add(k); e.preventDefault(); } });
+p0.addEventListener("keyup", e => { const k = KEYS[e.code]; if (k) keys.delete(k); });
+p0.addEventListener("blur", () => keys.clear());
+const toWorld = e => { const r = p0.getBoundingClientRect(); ptr.x = ((e.clientX - r.left) / r.width * 2 - 1) * arena; ptr.y = ((e.clientY - r.top) / r.height * 2 - 1) * arena; };
+p0.addEventListener("pointerdown", e => { p0.focus(); ptr.on = true; toWorld(e); p0.setPointerCapture(e.pointerId); });
+p0.addEventListener("pointermove", e => { if (ptr.on) toWorld(e); });
+p0.addEventListener("pointerup", () => { ptr.on = false; });
+p0.addEventListener("pointercancel", () => { ptr.on = false; });
+const sliders = [["lat", v => v + " ms"], ["jit", v => v + " ms"], ["loss", v => v + " %"], ["dly", v => v + (v == 1 ? " frame" : " frames")]];
+for (const [id, f] of sliders) { const el = $(id); const upd = () => { $(id + "v").textContent = f(+el.value); }; el.oninput = upd; upd(); }
+function netReset() { w.net_reset(7, +$("lat").value, +$("jit").value, $("loss").value / 100, +$("dly").value); spark = [[], []]; }
+$("restart").onclick = netReset;
+$("desync").onclick = () => w.net_desync();
+function humanInput() {
+  let dx = (keys.has("r") ? 1 : 0) - (keys.has("l") ? 1 : 0), dy = (keys.has("d") ? 1 : 0) - (keys.has("u") ? 1 : 0), fire = keys.has("f");
+  if (ptr.on && ships[0][0]) { const s = ships[0][0], ex = ptr.x - s.x, ey = ptr.y - s.y; dx = Math.abs(ex) > 8 ? Math.sign(ex) : 0; dy = Math.abs(ey) > 8 ? Math.sign(ey) : 0; fire = true; }
+  return [dx, dy, fire ? 1 : 0];
+}
+function readScene(p) {
+  const v = f32(w.net_scene(p)), out = { ships: [], bullets: [] };
+  for (let i = 0; i < 4; i++) { const o = i * 5; if (v[o]) out.ships.push({ i, x: v[o + 1], y: v[o + 2], hp: v[o + 3], score: v[o + 4] }); }
+  const nb = v[20];
+  for (let j = 0; j < nb; j++) { const o = 21 + j * 3; out.bullets.push({ x: v[o], y: v[o + 1], owner: v[o + 2] }); }
+  return out;
+}
+function drawPeer(p, sc) {
+  const c = $("c" + p), [W, H, d] = fit(c), g = c.getContext("2d"), k = W / (2 * arena), X = x => (x + arena) * k, Y = y => (y + arena) * k;
+  g.fillStyle = "#120a16"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#2c1d33"; g.lineWidth = d;
+  for (let q = -arena; q <= arena; q += 50) { g.beginPath(); g.moveTo(X(q), 0); g.lineTo(X(q), H); g.moveTo(0, Y(q)); g.lineTo(W, Y(q)); g.stroke(); }
+  for (const b of sc.bullets) { g.fillStyle = b.owner === 0 ? B : A; g.fillRect(X(b.x) - 2 * d, Y(b.y) - 2 * d, 4 * d, 4 * d); }
+  g.font = `600 ${13 * d}px Inter, sans-serif`; g.textAlign = "center";
+  for (const s of sc.ships) {
+    const col = s.i === 0 ? B : A, x = X(s.x), y = Y(s.y), r = 9 * d;
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = "#120a16"; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill();
+    g.fillStyle = "#f6f1f8"; g.fillText(`${s.score}`, x, y - r - 6 * d);
+    for (let h = 0; h < s.hp; h++) { g.fillStyle = col; g.fillRect(x - 9 * d + h * 7 * d, y + r + 4 * d, 5 * d, 3 * d); }
+  }
+}
+function drawSpark(p) {
+  const c = $("s" + p), [W, H, d] = fit(c), g = c.getContext("2d"), data = spark[p], bw = 3 * d, n = Math.floor(W / bw), seg = data.slice(-n), mx = Math.max(1, ...seg);
+  g.clearRect(0, 0, W, H); g.fillStyle = p === 0 ? B : A;
+  seg.forEach((v, i) => { if (v) { const h = Math.max(2 * d, v / mx * H); g.fillRect(i * bw, H - h, bw - d, h); } });
+}
+const ROWS = [
+  ["Tick", s => s.tick], ["Confirmed tick", s => s.confirmed], ["Predicting ahead", s => s.tick - s.confirmed],
+  ["Rollbacks", s => s.stats.rollbacks], ["Deepest rollback", s => s.stats.max_rollback + " ticks"], ["Ticks re-simulated", s => s.stats.resimulated_ticks],
+  ["Stalls / skips", s => s.stats.stalls + " / " + s.stats.skips], ["Checksums matched", s => s.stats.checksums_matched],
+  ["Desync", s => s.stats.desync ? "at tick " + s.stats.desync.tick : "none"],
+];
+function drawStats() {
+  $("stats").innerHTML = ROWS.map(([name, f]) => `<tr><td>${name}</td>${nst.peers.map(s => `<td${name === "Desync" && s.stats.desync ? ' class="bad"' : ""}>${f(s)}</td>`).join("")}</tr>`).join("");
+}
+
+// ---------- loop ----------
+let last = 0, acc = 0, frames = 0;
+function loop(t) {
+  const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; acc += dt;
+  if (playing) { w.twin_step(+$("speed").value); st = txt(w.twin_status()); }
+  drawTwin();
+  while (acc >= 1 / 60) {
+    acc -= 1 / 60;
+    w.net_frame(...humanInput());
+    nst = txt(w.net_status());
+    nst.peers.forEach((s, p) => { spark[p].push(s.resim); if (spark[p].length > 600) spark[p].shift(); });
+  }
+  if (nst) { for (const p of [0, 1]) { const sc = readScene(p); ships[p] = sc.ships; drawPeer(p, sc); drawSpark(p); } if (++frames % 6 === 0) drawStats(); }
+  requestAnimationFrame(loop);
+}
+
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("cmd").textContent); $("copy").textContent = "Copied"; } catch { $("copy").textContent = "Select the text to copy"; } };
+
+async function boot() {
+  try {
+    const res = await fetch("simkit_demo.wasm");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
+    w = instance.exports;
+  } catch (e) {
+    $("badge").textContent = "The WebAssembly engine could not load here.";
+    const err = $("err"); err.style.display = "block";
+    err.innerHTML = 'This viewer blocked the engine (' + String(e.message).replace(/[<>&]/g, "") + '). Open the demo on <a href="https://aabhimittal.github.io/simkit/">GitHub Pages</a> or the <a href="https://huggingface.co/spaces/abhimittal/simkit">Hugging Face Space</a>.';
+    return;
+  }
+  world = w.twin_world(); arena = w.net_arena_size();
+  w.twin_reset(42, 600); w.twin_step(600);
+  const h = txt(w.twin_status()).hashA;
+  $("badge").innerHTML = h === NATIVE_HASH_600
+    ? `<b>Bit-identical to native.</b> After 600 ticks with seed 42, this browser computed hash <span class="mono">${h}</span>, the value a native x86-64 build gives (pinned in the repository's tests).`
+    : `<b style="color:var(--b)">Mismatch:</b> this browser computed <span class="mono">${h}</span>, native gives <span class="mono">${NATIVE_HASH_600}</span>. Please report your browser and CPU.`;
+  twinReset(); netReset();
+  if (!playing) $("play").textContent = "Play";
+  requestAnimationFrame(loop);
+}
+boot();
+}
+</script>
+</body>
+</html>

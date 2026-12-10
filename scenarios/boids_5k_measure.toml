@@ -1,0 +1,17 @@
+# Wall-clock target for bench.yml (spec §20: 5k agents).
+name  = "boids_5k_measure"
+sim   = "boids"
+seed  = 7
+ticks = 600
+mode  = "measure"
+input = { kind = "bot", name = "wander" }
+
+[config]
+agents = 5_000
+
+[budgets]
+frame       = 16.6
+"boids.steer" = 8.0
+
+[metrics.timed]
+track = ["frame", "boids.steer", "boids.grid"]

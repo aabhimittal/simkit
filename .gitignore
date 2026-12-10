@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/results
+*.profraw
+/demo/site/*.wasm

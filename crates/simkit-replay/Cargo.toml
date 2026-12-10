@@ -1,0 +1,27 @@
+[package]
+name = "simkit-replay"
+description = "Input recording (.simrep), verification, seeking, divergence bisection and schema migration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+simkit-core.workspace = true
+simkit-hash.workspace = true
+serde.workspace = true
+postcard.workspace = true
+zstd.workspace = true
+crc32fast.workspace = true
+xxhash-rust.workspace = true
+serde-reflection.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+simkit-rng.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

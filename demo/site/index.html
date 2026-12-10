@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>simkit live lab</title>
-<meta name="claude:search" content="An interactive lab for a deterministic simulation toolkit, running a Rust engine compiled to WebAssembly. Two copies of a bird-flock simulation run side by side; flip one bit in one and a per-tick state hash catches it long before the flocks visibly drift apart. A second panel plays a two-peer rollback netcode arena over a simulated laggy, lossy link, with rollback and checksum stats and a desync button.">
+<meta name="claude:search" content="An interactive lab for a deterministic simulation toolkit, running a Rust engine compiled to WebAssembly. Two copies of a bird-flock simulation run on top of each other; add a tiny bug to one and a per-tick fingerprint catches it seconds before the flocks visibly drift apart. Numbered steps explain each part in plain words. A second panel plays a two-peer rollback netcode arena over a simulated laggy, lossy link, with rollback and checksum stats and a desync button.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap">
 <style>
@@ -52,6 +52,8 @@ button:disabled{opacity:.5;cursor:default}
 .tape{height:46px;position:relative;margin-top:16px}
 .tape canvas{position:absolute;inset:0;width:100%;height:100%}
 .note{font-size:13px;color:var(--dim)}
+.steps,.why{margin:0 0 18px;padding-left:1.3em;max-width:72ch;color:var(--ink)}
+.steps li,.why li{margin:4px 0}
 .arena{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .peer{position:relative;aspect-ratio:1;background:#120a16;border:1px solid var(--edge);border-radius:12px;overflow:hidden;touch-action:none}
 .peer span{position:absolute;left:12px;top:8px;font-size:14px;color:var(--dim);z-index:1}
@@ -78,14 +80,17 @@ a{color:var(--b)}
 <body>
 <header class="band"><div class="wrap top">
   <div>
-    <h1>One flipped bit, caught on the tick it happens</h1>
-    <p class="lede">Two copies of the same flock run from one seed and are hashed every tick. Flip a single bit in run&nbsp;B: the hash flags it immediately, hundreds of ticks before the flocks drift apart visibly. This is the simkit Rust engine, compiled to WebAssembly and running in your browser.</p>
+    <h1>Does your simulation give the same answer twice?</h1>
+    <p class="lede">Games and simulations must replay exactly: for replays, bug reports and multiplayer. A tiny hidden difference grows until everything breaks, long after its cause. simkit spots it on the step it happens. Try it below: this is the real Rust engine, running in your browser.</p>
+    <p class="note"><b>Tick</b> = one 1/60&nbsp;s step. <b>Fingerprint</b> = a 16-character summary of the whole state: change anything, even slightly, and it changes.</p>
   </div>
   <div class="badge" id="badge">Loading the simulation (about 330&nbsp;KB)…</div>
 </div></header>
 
 <main>
 <section class="band" style="padding-top:0"><div class="wrap">
+  <h2>1. Spot an invisible bug</h2>
+  <ol class="steps"><li>Two identical flocks (A and B) run on top of each other. Same start, same rules.</li><li>Press <b>Add a tiny bug to B</b>: one bird moves by 0.00003 units, far less than a pixel.</li><li>The fingerprints differ at once. Your eyes only notice seconds later, when B (rose) peels away from A (lilac).</li></ol>
   <div class="lab">
     <div>
       <div class="scope"><canvas id="flock" aria-label="Flock of boids; run A drawn in lilac, run B in rose where it differs from A"></canvas></div>
@@ -93,57 +98,59 @@ a{color:var(--b)}
     <div class="read">
       <div class="row">
         <button id="play">Pause</button>
-        <button id="flip" class="hot">Flip one bit in run B</button>
+        <button id="flip" class="hot">Add a tiny bug to B</button>
         <button id="reset">Reset</button>
         <select id="speed" aria-label="Speed"><option value="1">1× speed</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
         <select id="agents" aria-label="Boids"><option>300</option><option selected>600</option><option>1200</option></select>
       </div>
       <div class="fig2">
-        <div><small>Tick</small><strong id="tick">0</strong></div>
-        <div class="caught"><small>Hash caught it at</small><strong id="caught">–</strong></div>
-        <div><small>Eye can see it at</small><strong id="seen">–</strong></div>
+        <div><small>Tick now</small><strong id="tick">0</strong></div>
+        <div class="caught"><small>Fingerprint caught it</small><strong id="caught">–</strong></div>
+        <div><small>Eye can see it</small><strong id="seen">–</strong></div>
       </div>
-      <p id="story">Both runs are bit-for-bit identical. Press <b>Flip one bit</b>: it toggles the lowest bit of one boid's x position in run B, a change of about 0.00003 units.</p>
+      <p id="story">A and B are identical to the last bit, so their fingerprints match.</p>
       <div class="hash">
-        <span>Hash A</span><span class="mono" id="ha">–</span>
-        <span>Hash B</span><span class="mono" id="hb">–</span>
-        <span>Subsystem</span><span class="mono" id="sub">–</span>
+        <span>Fingerprint A</span><span class="mono" id="ha">–</span>
+        <span>Fingerprint B</span><span class="mono" id="hb">–</span>
+        <span>Part that changed</span><span class="mono" id="sub">–</span>
       </div>
       <div>
-        <div class="row" style="justify-content:space-between"><span class="note">Largest gap between twin boids (log scale, 10⁻⁶ to 100 units)</span><span class="mono" id="drift">0</span></div>
+        <div class="row" style="justify-content:space-between"><span class="note">Biggest distance between a bird and its twin</span><span class="mono" id="drift">0</span></div>
         <div class="meter"><i id="meter"></i></div>
       </div>
     </div>
   </div>
   <div class="tape"><canvas id="tape" aria-label="Hash tape: one cell per tick, rose where the hashes differ"></canvas></div>
-  <p class="note">Hash tape, newest tick on the right: lilac means hash A equals hash B, rose means they differ. The white tick marks the flip, the dashed one the first visible drift (one world unit).</p>
+  <p class="note">Timeline, newest on the right. Lilac: fingerprints match. Rose: they differ. Solid line: bug added. Dashed line: first visible.</p>
   <div class="err" id="err"></div>
 </div></section>
 
 <section class="band" style="background:#150c19"><div class="wrap">
-  <h2>Rollback netcode over a bad link</h2>
-  <p>Two peers run the same arena over a simulated link with latency, jitter and packet loss. Each screen shows that peer's own copy of the game. When a late input arrives, the peer rolls back and re-simulates, and every 30 ticks they swap state hashes. Click the left arena, then move with WASD or the arrow keys and fire with Space. On a touchscreen, hold a point to steer towards it and fire.</p>
+  <h2>2. Play online over bad internet</h2>
+  <p>Each player's computer runs its own copy of the game and sends only key presses. They arrive late, so each computer <b>guesses</b> the other player's moves, and when the real move arrives it <b>rewinds and replays</b> to fix the guess. Every 30 ticks the two compare fingerprints to prove they still agree.</p>
+  <ol class="steps"><li>Click the left arena. Move with WASD or the arrow keys, fire with Space (on a phone: hold where you want to go).</li><li>Make the connection worse with the sliders, then press <b>Restart</b>. Watch the rewinds grow.</li><li>Press <b>Break the bot's copy</b>: its game silently changes a score. The fingerprint check catches it.</li></ol>
   <div class="arena">
-    <div><div class="peer" id="p0" tabindex="0" aria-label="Peer 1 arena, you control the rose ship"><span>Peer 1: you (rose)</span><canvas id="c0"></canvas></div><div class="spark"><canvas id="s0"></canvas></div></div>
-    <div><div class="peer" id="p1" aria-label="Peer 2 arena, a bot controls the lilac ship"><span>Peer 2: bot (lilac)</span><canvas id="c1"></canvas></div><div class="spark"><canvas id="s1"></canvas></div></div>
+    <div><div class="peer" id="p0" tabindex="0" aria-label="Peer 1 arena, you control the rose ship"><span>Your computer (you: rose)</span><canvas id="c0"></canvas></div><div class="spark"><canvas id="s0"></canvas></div></div>
+    <div><div class="peer" id="p1" aria-label="Peer 2 arena, a bot controls the lilac ship"><span>Bot's computer (bot: lilac)</span><canvas id="c1"></canvas></div><div class="spark"><canvas id="s1"></canvas></div></div>
   </div>
-  <p class="note">Bars under each arena: ticks re-simulated per frame (rollback depth); the highest bar fills the strip.</p>
+  <p class="note">Bars: how many ticks were replayed to fix a wrong guess. They appear when the other player does something unexpected.</p>
   <div class="ctl">
     <label for="lat">Latency <output id="latv">80 ms</output><input id="lat" type="range" min="0" max="250" step="5" value="80"></label>
     <label for="jit">Jitter <output id="jitv">15 ms</output><input id="jit" type="range" min="0" max="60" step="1" value="15"></label>
     <label for="loss">Packet loss <output id="lossv">2 %</output><input id="loss" type="range" min="0" max="20" step="1" value="2"></label>
-    <label for="dly">Input delay <output id="dlyv">2 frames</output><input id="dly" type="range" min="0" max="4" step="1" value="2"></label>
+    <label for="dly">Your input delay <output id="dlyv">2 frames</output><input id="dly" type="range" min="0" max="4" step="1" value="2"></label>
   </div>
-  <div class="row"><button id="restart">Restart with these settings</button><button id="desync" class="hot">Inject a desync on peer 2</button></div>
+  <div class="row"><button id="restart">Restart</button><button id="desync" class="hot">Break the bot's copy</button></div>
   <div class="scroll" style="margin-top:18px"><table>
-    <thead><tr><th></th><th>Peer 1</th><th>Peer 2</th></tr></thead>
+    <thead><tr><th></th><th>Your computer</th><th>Bot's computer</th></tr></thead>
     <tbody id="stats"></tbody>
   </table></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>Run the same checks from the CLI</h2>
-  <p>Everything above is the library you get from the repository. The native CLI finds the exact tick and subsystem of a divergence in recorded runs, and runs netcode sessions over real UDP.</p>
+  <h2>Why it matters</h2>
+  <ul class="why"><li><b>Replays</b> store only key presses, so they are tiny, but they only work if the game is exactly repeatable.</li><li><b>Bugs</b> can be replayed tick by tick instead of "it happens sometimes".</li><li><b>Multiplayer</b> stays in sync without sending the whole game state.</li></ul>
+  <p>The same checks run from the command line on recorded games:</p>
   <div class="cmds">
     <div class="row" style="justify-content:space-between"><span class="note">From a clone of the repository</span><button id="copy">Copy commands</button></div>
 <pre id="cmd"><code>cargo install --path crates/simkit-cli
@@ -200,9 +207,9 @@ function drawTwin() {
   $("meter").style.width = (st.drift > 0 ? Math.min(100, Math.max(2, (Math.log10(st.drift) + 6) / 8 * 100)) : 0) + "%";
   $("flip").disabled = st.flippedAt != null;
   let s;
-  if (st.flippedAt == null) s = "Both runs are bit-for-bit identical. Press <b>Flip one bit</b>: it toggles the lowest bit of one boid's x position in run B, a change of about 0.00003 units.";
-  else if (st.visibleAt == null) s = `Caught at tick ${st.divergedAt}, the same tick as the flip, in subsystem <code>${st.subsystem}</code>. Nothing is visible yet: the gap is ${$("drift").textContent} units, far below a pixel. Keep watching it grow.`;
-  else { const gap = st.visibleAt - st.divergedAt; s = `The hash caught it ${gap} ticks (${(gap / 60).toFixed(1)} s at 60 Hz) before the gap reached one world unit. Chaos then amplifies it until the flocks no longer match at all. A replay, a lockstep peer or a regression test with this bug would have failed silently for that whole window without a hash.`; }
+  if (st.flippedAt == null) s = "A and B are identical to the last bit, so their fingerprints match.";
+  else if (st.visibleAt == null) s = `Caught on tick ${st.divergedAt}, the moment it happened. Nothing is visible yet: the gap is ${$("drift").textContent} units. Keep watching.`;
+  else { const gap = st.visibleAt - st.divergedAt; s = `Caught ${gap} ticks (${(gap / 60).toFixed(1)} s) before anyone could see it. Each bird reacts to its neighbours, so the error keeps growing until the flocks are unrelated. Press Reset to try again.`; }
   $("story").innerHTML = s;
 }
 function drawTape() {
@@ -268,13 +275,15 @@ function drawSpark(p) {
   seg.forEach((v, i) => { if (v) { const h = Math.max(2 * d, v / mx * H); g.fillRect(i * bw, H - h, bw - d, h); } });
 }
 const ROWS = [
-  ["Tick", s => s.tick], ["Confirmed tick", s => s.confirmed], ["Predicting ahead", s => s.tick - s.confirmed],
-  ["Rollbacks", s => s.stats.rollbacks], ["Deepest rollback", s => s.stats.max_rollback + " ticks"], ["Ticks re-simulated", s => s.stats.resimulated_ticks],
-  ["Stalls / skips", s => s.stats.stalls + " / " + s.stats.skips], ["Checksums matched", s => s.stats.checksums_matched],
-  ["Desync", s => s.stats.desync ? "at tick " + s.stats.desync.tick : "none"],
+  ["Game time (ticks)", s => s.tick],
+  ["Guessing ahead by", s => (s.tick - s.confirmed) + " ticks"],
+  ["Wrong guesses fixed", s => s.stats.rollbacks],
+  ["Biggest rewind", s => s.stats.max_rollback + " ticks"],
+  ["Fingerprint checks passed", s => s.stats.checksums_matched],
+  ["Out of sync?", s => s.stats.desync ? "yes, at tick " + s.stats.desync.tick : "no"],
 ];
 function drawStats() {
-  $("stats").innerHTML = ROWS.map(([name, f]) => `<tr><td>${name}</td>${nst.peers.map(s => `<td${name === "Desync" && s.stats.desync ? ' class="bad"' : ""}>${f(s)}</td>`).join("")}</tr>`).join("");
+  $("stats").innerHTML = ROWS.map(([name, f]) => `<tr><td>${name}</td>${nst.peers.map(s => `<td${name === "Out of sync?" && s.stats.desync ? ' class="bad"' : ""}>${f(s)}</td>`).join("")}</tr>`).join("");
 }
 
 // ---------- loop ----------
@@ -311,7 +320,7 @@ async function boot() {
   w.twin_reset(42, 600); w.twin_step(600);
   const h = txt(w.twin_status()).hashA;
   $("badge").innerHTML = h === NATIVE_HASH_600
-    ? `<b>Bit-identical to native.</b> After 600 ticks with seed 42, this browser computed hash <span class="mono">${h}</span>, the value a native x86-64 build gives (pinned in the repository's tests).`
+    ? `<b>Same answer as a PC.</b> Your browser just ran 600 ticks and got fingerprint <span class="mono">${h}</span>, exactly what a native Intel/AMD build gets.`
     : `<b style="color:var(--b)">Mismatch:</b> this browser computed <span class="mono">${h}</span>, native gives <span class="mono">${NATIVE_HASH_600}</span>. Please report your browser and CPU.`;
   twinReset(); netReset();
   if (!playing) $("play").textContent = "Play";

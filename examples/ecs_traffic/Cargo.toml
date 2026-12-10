@@ -1,0 +1,25 @@
+[package]
+name = "ecs_traffic"
+description = "simkit reference sim: ECS + physics layers (lanes, cars, a light, debris collisions)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+simkit-core.workspace = true
+simkit-math.workspace = true
+simkit-rng.workspace = true
+simkit-hash.workspace = true
+simkit-metrics.workspace = true
+simkit-replay.workspace = true
+simkit-ecs.workspace = true
+simkit-physics = { workspace = true, features = ["ecs"] }
+bevy_ecs.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+simkit-net.workspace = true
+
+[lints]
+workspace = true

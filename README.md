@@ -80,10 +80,13 @@ Copy `clippy.toml` to your workspace root to get the determinism lints.
 | `simkit-metrics` | spans (per-thread recorders), HDR histograms, coordinated-omission correction, exact per-tick series, Chrome trace export, hitch detection |
 | `simkit-bench` | scenario TOML, sim registry, exact-metric baselines, bootstrap A/B comparison, netcode back-end |
 | `simkit-net` | `sync_test`, `LockstepSession`, `RollbackSession`, `MemTransport`, `LinkSim`, `UdpTransport`, GGPO-style time sync, desync detection |
+| `simkit-ecs` | bevy_ecs adapter: `SimId` (stable, never reused), `DetSchedule` (ambiguity = build error), `DetWorld` (registered components hashed/snapshotted by `SimId`), `EcsSim<A: EcsApp>` implements `Simulation` |
+| `simkit-physics` | Rapier 2D with `enhanced-determinism`: `Physics` resource, sub-stepping, ID-sorted contacts, full-world snapshots; `ecs` feature adds `RigidBodyComponent`, `BodyPose` and step/sync systems |
 | `simkit-cli` | the `simkit` binary, and `main_with(Registry)` for consumers |
 
 Examples: `boids` (golden, thread-invariance, migration target), `nondeterministic` (bisect demo),
-`net_arena` (2–4 player rollback with fixed-point state).
+`net_arena` (2–4 player rollback with fixed-point state), `ecs_traffic` (IDM car-following on bevy_ecs, a traffic
+light, and optional Rapier debris the cars crash into).
 
 ## Determinism tiers, and how each is checked
 
@@ -102,7 +105,9 @@ Examples: `boids` (golden, thread-invariance, migration target), `nondeterminist
 | M7 schema migration, `replay upgrade`, `replay --at-commit` | **done** |
 | M11a sync test, lockstep, MemTransport, LinkSim | **done** |
 | M11b rollback, time sync, desync detection, UDP | **done** (bot-driven; interactive play needs the viewer) |
-| M8 simkit-ecs (bevy_ecs), M9 simkit-physics (Rapier), M10 simkit-viz (wgpu/egui) | **not started**: next PRs. `simkit view` says so |
+| M8 simkit-ecs (bevy_ecs 0.20) | **done**: sync test, executor × thread-count invariance in CI |
+| M9 simkit-physics (Rapier 0.36) | **done**: rollback sync test on a contact-rich pile and in `ecs_traffic` |
+| M10 simkit-viz (wgpu/egui) | **not started**: next PR. `simkit view` says so |
 
 ## Deliberate deviations from the spec
 
@@ -120,6 +125,15 @@ Examples: `boids` (golden, thread-invariance, migration target), `nondeterminist
   re-converged in 17 ticks), and a 60-tick checkpoint grid misses them.
 - **A/B "fail" needs ≥ 5 runs per side.** With n = 3 the bootstrap has only 10 distinct resamples and
   produced a false "regression" on an A/A run during development.
+- **ECS executor is picked by `SIMKIT_ECS_EXECUTOR=single|multi`** (default multi) rather than a scenario field, so
+  CI can run the same scenario under both and compare hashes.
+- **`EcsSim` snapshots its pending `Outbox` events** along with the world. Events emitted from `build` (e.g. the
+  first traffic-light change) otherwise vanish on rollback.
+- **Rapier's `CCDSolver` is not snapshotted**: 0.36 documents it as per-step workspace, and the sync test with a
+  CCD projectile passes. The contact cache, islands and broad phase *are* saved; positions-only restore diverges
+  (a test pins that).
+- **No runtime check for writes to unregistered components.** They are simply not hashed or snapshotted; a test pins
+  that they cannot change the hash.
 - `Simulation` requires `Send` (and `Config: Sync`, `Input: Send + Sync`, `Event: Send`), so bisect, netcode and a
   future viewer can move a sim across threads.
 
@@ -139,8 +153,7 @@ Run `cargo bench -p simkit-bench` for the micro-benchmarks.
 
 ## Not in this version (and why)
 
-- ECS, physics and viewer layers (M8–M10): separate PRs, as the spec's build order suggests scheduling them
-  when crowdtier needs them.
+- Viewer (M10): next PR.
 - iai-callgrind instruction-count gate (layer 2 of §11.2): needs valgrind on runners; layers 1 and 3 ship.
 - loom tests for metric merging: the merge is plain `Mutex` code, and there is no `unsafe` anywhere, so Miri
   has nothing to check either.

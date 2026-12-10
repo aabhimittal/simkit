@@ -163,6 +163,10 @@ pub fn default_registry() -> Registry {
     r.add_with_snapshots::<boids::Boids>("boids", &[("wander", boids::wander_bot)]);
     r.add_with_snapshots::<nondeterministic::Market>("nondeterministic", &[]);
     r.add_with_snapshots::<net_arena::Arena>("net_arena", &[("chaser", net_arena::chaser_bot)]);
+    r.add_with_snapshots::<ecs_traffic::TrafficSim>(
+        "ecs_traffic",
+        &[("rush", ecs_traffic::rush_bot)],
+    );
     r
 }
 

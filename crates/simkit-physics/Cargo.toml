@@ -1,0 +1,27 @@
+[package]
+name = "simkit-physics"
+description = "Determinism layer over Rapier 2D: exact stepping, complete snapshots, sorted events, SimId hashing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = []
+# ECS bridge (spec §13.5): PhysicsWorld as a DetWorld resource + transform sync.
+ecs = ["dep:simkit-ecs", "dep:bevy_ecs"]
+
+[dependencies]
+simkit-core.workspace = true
+simkit-hash.workspace = true
+rapier2d.workspace = true
+serde.workspace = true
+postcard.workspace = true
+simkit-ecs = { workspace = true, optional = true }
+bevy_ecs = { workspace = true, optional = true }
+
+[dev-dependencies]
+simkit-net.workspace = true
+
+[lints]
+workspace = true

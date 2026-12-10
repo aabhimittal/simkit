@@ -19,6 +19,7 @@ serde_json.workspace = true
 boids.workspace = true
 nondeterministic.workspace = true
 net_arena.workspace = true
+ecs_traffic.workspace = true
 
 [lints]
 workspace = true

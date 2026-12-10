@@ -1,0 +1,21 @@
+# ECS + physics reference (M8-M9): cars with IDM car-following, a traffic light
+# driven by scheduled events, Rapier bodies and debris collisions.
+name  = "ecs_traffic"
+sim   = "ecs_traffic"
+seed  = 7
+ticks = 1_800            # 30 s @ 60 Hz
+mode  = "determinism"
+input = { kind = "bot", name = "rush" }
+snapshot_every = 300
+
+[config]
+lanes        = 3
+length       = 300.0
+light_at     = 200.0
+green_ticks  = 600
+red_ticks    = 300
+physics      = true
+debris_every = 120
+
+[metrics.exact]
+track = ["avg_speed", "exited"]

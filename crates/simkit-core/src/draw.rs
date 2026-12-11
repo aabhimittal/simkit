@@ -113,6 +113,7 @@ impl DebugDraw {
             palette,
         });
     }
+    /// `angle` is the full opening angle in radians; `dir` need not be normalised.
     #[inline]
     pub fn cone(&mut self, apex: Vec2, dir: Vec2, angle: f32, len: f32, color: Color) {
         #[cfg(feature = "viz")]

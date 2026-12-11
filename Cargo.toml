@@ -13,6 +13,7 @@ members = [
     "crates/simkit-net",
     "crates/simkit-ecs",
     "crates/simkit-physics",
+    "crates/simkit-viz",
     "crates/simkit-cli",
     "examples/boids",
     "examples/nondeterministic",
@@ -49,6 +50,7 @@ simkit-bench = { path = "crates/simkit-bench" }
 simkit-net = { path = "crates/simkit-net" }
 simkit-ecs = { path = "crates/simkit-ecs" }
 simkit-physics = { path = "crates/simkit-physics" }
+simkit-viz = { path = "crates/simkit-viz" }
 simkit-cli = { path = "crates/simkit-cli" }
 boids = { path = "examples/boids" }
 nondeterministic = { path = "examples/nondeterministic" }

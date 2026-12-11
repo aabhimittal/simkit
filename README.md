@@ -45,6 +45,9 @@ simkit run    scenarios/boids_flock.toml      # exact metrics + final hash
 simkit record scenarios/boids_flock.toml -o run.simrep
 simkit replay run.simrep --verify
 simkit trace  export run.simrep --window 100..200 -o trace.json   # open in ui.perfetto.dev
+simkit view   run.simrep                     # scrub: Play/space, </> or ←/→, tick slider, F = fit
+simkit view   --live scenarios/ecs_traffic.toml
+simkit view   --diff a.simrep b.simrep       # runs both, stops at the first divergence
 simkit bench  run scenarios/boids_flock.toml --check              # exact-metric gate
 simkit net    synctest scenarios/net_arena.toml --rollback 8
 simkit net    local scenarios/net_arena.toml --players 4 --link "150ms,20ms,5%"
@@ -82,6 +85,7 @@ Copy `clippy.toml` to your workspace root to get the determinism lints.
 | `simkit-net` | `sync_test`, `LockstepSession`, `RollbackSession`, `MemTransport`, `LinkSim`, `UdpTransport`, GGPO-style time sync, desync detection |
 | `simkit-ecs` | bevy_ecs adapter: `SimId` (stable, never reused), `DetSchedule` (ambiguity = build error), `DetWorld` (registered components hashed/snapshotted by `SimId`), `EcsSim<A: EcsApp>` implements `Simulation` |
 | `simkit-physics` | Rapier 2D with `enhanced-determinism`: `Physics` resource, sub-stepping, ID-sorted contacts, full-world snapshots; `ecs` feature adds `RigidBodyComponent`, `BodyPose` and step/sync systems |
+| `simkit-viz` | `simkit view`: replay scrubbing (seek = viewer's own snapshots + re-sim), live mode with speed 0.1–16×, exact-metric plots, hover inspector, `--diff` that runs two sessions in lockstep, pauses at the first divergent tick and paints differing primitives magenta |
 | `simkit-cli` | the `simkit` binary, and `main_with(Registry)` for consumers |
 
 Examples: `boids` (golden, thread-invariance, migration target), `nondeterministic` (bisect demo),
@@ -107,7 +111,7 @@ light, and optional Rapier debris the cars crash into).
 | M11b rollback, time sync, desync detection, UDP | **done** (bot-driven; interactive play needs the viewer) |
 | M8 simkit-ecs (bevy_ecs 0.20) | **done**: sync test, executor × thread-count invariance in CI |
 | M9 simkit-physics (Rapier 0.36) | **done**: rollback sync test on a contact-rich pile and in `ecs_traffic` |
-| M10 simkit-viz (wgpu/egui) | **not started**: next PR. `simkit view` says so |
+| M10 simkit-viz (eframe/wgpu + egui) | **done**: exit criterion (diff view on `nondeterministic`) is a test; see deviations |
 
 ## Deliberate deviations from the spec
 
@@ -134,6 +138,15 @@ light, and optional Rapier debris the cars crash into).
   (a test pins that).
 - **No runtime check for writes to unregistered components.** They are simply not hashed or snapshotted; a test pins
   that they cannot change the hash.
+- **The viewer draws with egui's painter** (tessellated, on eframe's wgpu backend) instead of a custom instanced
+  wgpu renderer, and steps the sim on the UI thread with a 64-ticks-per-frame cap instead of a triple buffer.
+  Fine for debug scenes of a few thousand primitives; the custom renderer is worth it only beyond that.
+- **The inspector shows draw primitives, not ECS components.** Hovering picks the nearest primitive (and B's
+  version in a diff). Diffs compare draw commands by position, so sims must draw in a stable order (by `SimId`;
+  `ecs_traffic` does). `nondeterministic` colours each trader by the hash of its balance so a 1-ulp change shows.
+- **`simkit view` is a default `viz` feature of `simkit-cli`.** It enables `simkit-core/viz` for every sim in the
+  binary, so `ctx.draw` records in `bench` runs too; build with `--no-default-features` for a headless binary.
+  On Linux the window needs `libxkbcommon-x11` and a Vulkan or GL driver at run time.
 - `Simulation` requires `Send` (and `Config: Sync`, `Input: Send + Sync`, `Event: Send`), so bisect, netcode and a
   future viewer can move a sim across threads.
 
@@ -153,7 +166,8 @@ Run `cargo bench -p simkit-bench` for the micro-benchmarks.
 
 ## Not in this version (and why)
 
-- Viewer (M10): next PR.
+- Viewer extras from §14: HDR-histogram and flame panels, net panel, `viz3d`, web build, opening a bisect report
+  directly. Interactive (keyboard-driven) live input is not wired either; live mode runs the scenario's bot.
 - iai-callgrind instruction-count gate (layer 2 of §11.2): needs valgrind on runners; layers 1 and 3 ship.
 - loom tests for metric merging: the merge is plain `Mutex` code, and there is no `unsafe` anywhere, so Miri
   has nothing to check either.

@@ -22,6 +22,8 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy (shared determinism lints)
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Headless CLI (no viewer) still builds
+        run: cargo clippy -p simkit-cli --no-default-features -- -D warnings
       - name: Unit, property, KAT and golden tests
         run: cargo test --workspace
       - name: Build CLI

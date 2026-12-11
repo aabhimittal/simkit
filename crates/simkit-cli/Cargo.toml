@@ -20,6 +20,12 @@ boids.workspace = true
 nondeterministic.workspace = true
 net_arena.workspace = true
 ecs_traffic.workspace = true
+simkit-viz = { workspace = true, optional = true }
+
+[features]
+default = ["viz"]
+# The window (eframe/wgpu). Off = headless binary; also turns `ctx.draw` into no-ops.
+viz = ["dep:simkit-viz"]
 
 [lints]
 workspace = true

@@ -346,6 +346,16 @@ impl Metrics {
             .collect()
     }
 
+    /// Exact values recorded at `tick` (gauge value, counter increment). Only the
+    /// latest tick is cheap to ask for; the viewer calls this right after each step.
+    pub fn at_tick(&self, tick: u64) -> BTreeMap<String, f64> {
+        lock(&self.inner.series)
+            .iter()
+            .filter(|(_, c)| c.ticks.last() == Some(&tick))
+            .map(|(k, c)| (k.to_string(), *c.values.last().expect("parallel vecs")))
+            .collect()
+    }
+
     /// Final value per exact metric (counter totals, last gauge values).
     pub fn exact_totals(&self) -> BTreeMap<String, f64> {
         lock(&self.inner.series)

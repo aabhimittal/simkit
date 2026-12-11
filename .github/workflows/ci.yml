@@ -35,10 +35,16 @@ jobs:
           for n in 1 4 16; do
             RAYON_NUM_THREADS=$n $SIMKIT bench run scenarios/boids_flock.toml --check
           done
+      - name: ECS executor + thread-count invariance (spec §18.1.4)
+        run: |
+          for ex in single multi; do for n in 1 4 16; do
+            SIMKIT_ECS_EXECUTOR=$ex RAYON_NUM_THREADS=$n $SIMKIT bench run scenarios/ecs_traffic.toml --check
+          done; done
       - name: Sync tests (rollback window 8)
         run: |
           $SIMKIT net synctest scenarios/boids_flock.toml --rollback 8
           $SIMKIT net synctest scenarios/net_arena.toml --rollback 8
+          $SIMKIT net synctest scenarios/ecs_traffic.toml --rollback 8
       - name: Netcode session under a bad link stays in sync
         run: $SIMKIT net local scenarios/net_arena.toml --players 3 --link "150ms,20ms,5%"
       - name: Bisect finds the deliberate bug

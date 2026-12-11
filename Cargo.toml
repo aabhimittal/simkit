@@ -11,10 +11,13 @@ members = [
     "crates/simkit-replay",
     "crates/simkit-bench",
     "crates/simkit-net",
+    "crates/simkit-ecs",
+    "crates/simkit-physics",
     "crates/simkit-cli",
     "examples/boids",
     "examples/nondeterministic",
     "examples/net_arena",
+    "examples/ecs_traffic",
     "demo",
 ]
 
@@ -44,10 +47,13 @@ simkit-core = { path = "crates/simkit-core" }
 simkit-replay = { path = "crates/simkit-replay" }
 simkit-bench = { path = "crates/simkit-bench" }
 simkit-net = { path = "crates/simkit-net" }
+simkit-ecs = { path = "crates/simkit-ecs" }
+simkit-physics = { path = "crates/simkit-physics" }
 simkit-cli = { path = "crates/simkit-cli" }
 boids = { path = "examples/boids" }
 nondeterministic = { path = "examples/nondeterministic" }
 net_arena = { path = "examples/net_arena" }
+ecs_traffic = { path = "examples/ecs_traffic" }
 
 # Pinned exactly: these change numeric results or hashed bytes (spec §4.1).
 libm = "=0.2.16"
@@ -64,6 +70,11 @@ serde-reflection = "0.7"
 hdrhistogram = { version = "7.5", default-features = false }
 clap = { version = "4.5", features = ["derive"] }
 toml = "1"
+# Exact pins (spec §19): bevy_ecs churns every release.
+bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std", "multi_threaded"] }
+# Exact pin: Rapier internals change numeric results across versions (spec §19).
+# enhanced-determinism is incompatible with `parallel`; never enable both.
+rapier2d = { version = "=0.36.1", features = ["enhanced-determinism", "serde-serialize"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 syn = { version = "2", features = ["full"] }

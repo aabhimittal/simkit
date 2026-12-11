@@ -1,0 +1,20 @@
+[package]
+name = "simkit-ecs"
+description = "Determinism layer over bevy_ecs: stable SimIds, ambiguity-checked schedules, ordered hashing and snapshots"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+simkit-core.workspace = true
+simkit-hash.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+postcard.workspace = true
+
+[dev-dependencies]
+simkit-net.workspace = true
+
+[lints]
+workspace = true

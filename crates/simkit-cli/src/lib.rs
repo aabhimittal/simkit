@@ -9,7 +9,7 @@
 //! ```
 
 use clap::{Args, Parser, Subcommand};
-use simkit_bench::{Baseline, Registry, RunOptions, RunResult, Scenario, stats};
+use simkit_bench::{Baseline, Registry, RunOptions, RunResult, Scenario, ViewSession, stats};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -62,10 +62,15 @@ enum Cmd {
     Trace(TraceCmd),
     /// Summarise result JSON files as Markdown.
     Report { dir: PathBuf },
-    /// Debug renderer / replay viewer (simkit-viz, Phase B M10: not in this build).
+    /// Debug renderer / replay viewer: scrub a replay, run a scenario live, or diff two runs.
     View {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
+        replay: Option<PathBuf>,
+        /// Run a scenario with the viewer attached.
+        #[arg(long, conflicts_with_all = ["replay", "diff"])]
+        live: Option<PathBuf>,
+        /// Two replays side by side; what differs is highlighted.
+        #[arg(long, num_args = 2, value_names = ["A", "B"], conflicts_with = "replay")]
+        diff: Option<Vec<PathBuf>>,
     },
     #[command(subcommand)]
     Net(net::NetCmd),
@@ -178,6 +183,40 @@ pub fn main_with(reg: Registry) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Sessions for `simkit view`; public so tests can drive them without a window.
+pub fn view_sessions(
+    reg: &Registry,
+    replay: Option<PathBuf>,
+    live: Option<PathBuf>,
+    diff: Option<Vec<PathBuf>>,
+) -> Result<Vec<Box<dyn ViewSession>>> {
+    if let Some(sc) = live {
+        let sc = Scenario::load(&sc)?;
+        return Ok(vec![reg.get(&sc.sim)?.view_live(&sc)?]);
+    }
+    let files = diff
+        .or(replay.map(|r| vec![r]))
+        .ok_or("give a replay, --live <scenario.toml> or --diff <a.simrep> <b.simrep>")?;
+    files
+        .iter()
+        .map(|f| {
+            let b = read(f)?;
+            reg.for_replay(&b)?
+                .view_replay(&b, &f.display().to_string())
+        })
+        .collect()
+}
+
+#[cfg(feature = "viz")]
+fn view(sessions: Vec<Box<dyn ViewSession>>) -> Result<()> {
+    Ok(simkit_viz::run(sessions)?)
+}
+
+#[cfg(not(feature = "viz"))]
+fn view(_: Vec<Box<dyn ViewSession>>) -> Result<()> {
+    Err("this simkit was built without the `viz` feature".into())
 }
 
 fn read(p: &Path) -> Result<Vec<u8>> {
@@ -308,13 +347,7 @@ fn dispatch(reg: &Registry, cli: Cli) -> Result<ExitCode> {
             println!("wrote {} (open in https://ui.perfetto.dev)", out.display());
         }
         Cmd::Report { dir } => print!("{}", simkit_bench::report(&dir)?),
-        Cmd::View { .. } => {
-            return Err(
-                "the viewer (simkit-viz, Phase B milestone M10) is not part of this build; \
-                        use `simkit bisect` and `simkit trace export` meanwhile"
-                    .into(),
-            );
-        }
+        Cmd::View { replay, live, diff } => view(view_sessions(reg, replay, live, diff)?)?,
         Cmd::Net(n) => return net::run(reg, n),
     }
     Ok(ExitCode::SUCCESS)

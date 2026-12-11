@@ -1,0 +1,18 @@
+[package]
+name = "simkit-viz"
+description = "Debug renderer and replay viewer: live, scrub, metric plots, primitive inspector, side-by-side diff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+simkit-bench.workspace = true
+# Turns `DebugDraw` recording on for every sim linked into the same binary.
+simkit-core = { workspace = true, features = ["viz"] }
+simkit-math.workspace = true
+eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland"] }
+egui_plot = "=0.39.0"
+
+[lints]
+workspace = true

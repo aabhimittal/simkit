@@ -8,7 +8,7 @@
 #![allow(clippy::disallowed_types)]
 
 use serde::{Deserialize, Serialize};
-use simkit_core::{PlayerInputs, Seed, Simulation, StableHasher, StateHash, StepCtx};
+use simkit_core::{Color, PlayerInputs, Seed, Simulation, StableHasher, StateHash, StepCtx};
 use simkit_hash::hash_of;
 use simkit_math::Vec2;
 use simkit_rng::{SPAWN, Stream};
@@ -79,6 +79,12 @@ impl Simulation for Market {
                 self.price = self.price * 0.999 + *bal * 1e-5;
                 *bal += self.price * 0.01;
             }
+        }
+        // Colour = hash of the trader's balance bits, so a 1-ulp divergence is visible
+        // in `simkit view --diff`.
+        for (i, w) in self.walkers.iter().enumerate() {
+            let h = hash_of(&self.balances[&(i as u32)]).to_le_bytes();
+            ctx.draw.circle(*w, 0.006, Color([h[0], h[1], h[2], 255]));
         }
     }
 

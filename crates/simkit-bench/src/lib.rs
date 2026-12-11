@@ -16,8 +16,10 @@ use std::path::{Path, PathBuf};
 pub mod net;
 pub mod scenario;
 pub mod stats;
+mod view;
 
 pub use scenario::{InputSpec, Mode, Scenario};
+pub use view::ViewSession;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -73,6 +75,10 @@ pub trait SimEntry: Send + Sync {
         o: &net::NetOptions,
         host: bool,
     ) -> Result<simkit_net::NetStats>;
+    /// Viewer session over a recording (`label` names it in the UI).
+    fn view_replay(&self, replay: &[u8], label: &str) -> Result<Box<dyn ViewSession>>;
+    /// Viewer session running a scenario with its bot (or default inputs), unbounded.
+    fn view_live(&self, sc: &Scenario) -> Result<Box<dyn ViewSession>>;
 }
 
 #[derive(Default)]
@@ -93,7 +99,7 @@ impl Registry {
     where
         S::Input: VersionedInput,
     {
-        self.insert::<S>(name, bots, None, None)
+        self.insert::<S>(name, bots, None, None, None)
     }
 
     /// Like [`Registry::add`], plus snapshots in recordings (seeking, rollback).
@@ -105,7 +111,13 @@ impl Registry {
     where
         S::Input: VersionedInput,
     {
-        self.insert::<S>(name, bots, Some(snapshot_fn::<S>()), Some(net::fns::<S>()))
+        self.insert::<S>(
+            name,
+            bots,
+            Some(snapshot_fn::<S>()),
+            Some(|r, b| r.load(b)),
+            Some(net::fns::<S>()),
+        )
     }
 
     fn insert<S: Simulation + 'static>(
@@ -113,6 +125,7 @@ impl Registry {
         name: &str,
         bots: &[(&str, BotFn<S::Input>)],
         snap: Option<SnapFn<S>>,
+        load: Option<view::LoadFn<S>>,
         net: Option<net::NetFns<S>>,
     ) -> &mut Self
     where
@@ -125,6 +138,7 @@ impl Registry {
                 name: name.to_string(),
                 bots,
                 snap,
+                load,
                 net,
             }),
         );
@@ -153,6 +167,7 @@ struct Entry<S: Simulation> {
     name: String,
     bots: Vec<(String, BotFn<S::Input>)>,
     snap: Option<SnapFn<S>>,
+    load: Option<view::LoadFn<S>>,
     net: Option<net::NetFns<S>>,
 }
 
@@ -360,6 +375,14 @@ where
             .as_ref()
             .ok_or_else(|| net::needs_snapshot(&self.name))?
             .udp)(self, sc, o, host)
+    }
+
+    fn view_replay(&self, replay: &[u8], label: &str) -> Result<Box<dyn ViewSession>> {
+        self.view_replay_impl(replay, label)
+    }
+
+    fn view_live(&self, sc: &Scenario) -> Result<Box<dyn ViewSession>> {
+        self.view_live_impl(sc)
     }
 }
 

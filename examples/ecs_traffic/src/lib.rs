@@ -380,7 +380,15 @@ fn gauges(m: Res<SimMetrics>, q: Query<&Car>, tally: Res<Tally>) {
     m.0.gauge(EXITED, tally.exited as f64);
 }
 
-fn draw(mut d: ResMut<Draw>, cfg: Res<Cfg>, sig: Res<Signal>, q: Query<&Car>) {
+/// Draws in `SimId` order: query order follows entity layout, which a snapshot
+/// restore changes, and the viewer's diff compares commands by position.
+fn draw(
+    mut d: ResMut<Draw>,
+    cfg: Res<Cfg>,
+    sig: Res<Signal>,
+    cars: Query<(&SimId, &Car)>,
+    debris: Query<(&SimId, &BodyPose), With<Debris>>,
+) {
     let lanes = cfg.0.lanes as f32 * LANE_W;
     let stop = if sig.red { Color::RED } else { Color::GREEN };
     d.0.line(
@@ -388,13 +396,20 @@ fn draw(mut d: ResMut<Draw>, cfg: Res<Cfg>, sig: Res<Signal>, q: Query<&Car>) {
         Vec2::new(cfg.0.light_at, lanes - 2.0),
         stop,
     );
-    for c in &q {
+    let mut cars: Vec<_> = cars.iter().collect();
+    cars.sort_unstable_by_key(|(id, _)| **id);
+    for (_, c) in cars {
         let y = c.lane as f32 * LANE_W;
         d.0.aabb(
             Vec2::new(c.s - CAR_LEN / 2.0, y - 0.9),
             Vec2::new(c.s + CAR_LEN / 2.0, y + 0.9),
             Color::BLUE,
         );
+    }
+    let mut debris: Vec<_> = debris.iter().collect();
+    debris.sort_unstable_by_key(|(id, _)| **id);
+    for (_, p) in debris {
+        d.0.circle(Vec2::new(p.pos[0], p.pos[1]), 1.0, Color::YELLOW);
     }
 }
 
